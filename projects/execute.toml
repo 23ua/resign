@@ -1,0 +1,11 @@
+name = "Execute"
+path = "~/projects/execute"
+subdir = "execute-ios"
+project = "Execute.xcodeproj"
+scheme = "Execute"
+bundle_id = "me.23ua.execute"
+group = "group.me.23ua.execute"
+healthkit = true
+
+[extensions]
+"ExecuteWidgets.appex" = "me.23ua.execute.widgets"

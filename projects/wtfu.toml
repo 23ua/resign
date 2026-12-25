@@ -1,0 +1,6 @@
+name = "WTFU"
+path = "~/projects/wtfu"
+project = "WTFU.xcodeproj"
+scheme = "WTFU"
+bundle_id = "me.23ua.WTFU"
+required_info = ["NSAlarmKitUsageDescription"]
