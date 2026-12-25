@@ -14,6 +14,7 @@ resign check
 resign renew execute
 resign renew wtfu
 resign renew --all
+resign deploy --all --latest
 ```
 
 - `status` prints the last confirmed version, source commit or build configuration,
@@ -23,10 +24,21 @@ resign renew --all
   app key to limit a check to one project.
 - `renew` forces an early renewal, for example before a trip. It still verifies
   the phone's installation and refuses unknown replacements.
-- `deploy wtfu` or `deploy execute` deliberately installs committed HEAD of the
-  configured local checkout in Release mode. Uncommitted changes are excluded.
+- `deploy --all --latest` fetches each project's `origin/main`, builds a fresh
+  Release version, signs it and installs it in place on the paired phone.
+  Use `deploy execute --latest` or `deploy wtfu --latest` to update just one.
+  No previous build on the Mac is required.
+- Omit `--latest` to deploy the local committed HEAD of the configured checkout.
   Add `--renew` to require later expiry dates than the cached profiles.
 - `disable` removes the scheduler. `enable` reloads it. Both keep all local data.
+
+Deployment is explicit and can replace a Debug build or a build containing
+uncommitted work. Both modes exclude uncommitted changes. `--latest` updates
+the remote-tracking ref without switching branches or changing local commits,
+the index or working files. If a fetch fails, that app is skipped. With
+`--all`, the tool continues with the remaining apps and returns a nonzero exit
+code if any failed. Each confirmed installation becomes that app's new renewal
+snapshot. Scheduled checks never fetch new code.
 
 For everyday updates, use **Run** in the shared Xcode scheme. The device build
 phase gives the app and its extensions a common numeric build number. A scheme

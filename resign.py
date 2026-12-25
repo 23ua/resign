@@ -319,13 +319,21 @@ class Project:
                 "RESIGN_RENEWAL=YES", "EXECUTE_RENEWAL=YES", "build", timeout=1200)
         return app, self.verify(app, device, deadlines)
 
-    def snapshot(self):
+    def snapshot(self, *, latest=False):
         repo = Path(self.path).expanduser()
-        commit = run("git", "-C", repo, "rev-parse", "HEAD").decode().strip()
-        data = run("git", "-C", repo, "archive", "--format=tar", commit + (":" + self.subdir if self.subdir else ""))
+        ref = "HEAD"
+        if latest:
+            # Fetch only main. Never switch branches, merge, or use a stale ref on failure.
+            print(f"Fetching {self.name} origin/main...", flush=True)
+            ref = "refs/remotes/origin/main"
+            run("git", "-C", repo, "fetch", "--no-tags", "--no-prune", "--no-recurse-submodules",
+                "--no-write-fetch-head", "origin", f"refs/heads/main:{ref}", timeout=180)
+        commit = run("git", "-C", repo, "rev-parse", "--verify", ref + "^{commit}").decode().strip()
+        tree = f"{commit}:{self.subdir}" if self.subdir else commit
+        data = run("git", "-C", repo, "archive", "--format=tar", tree)
         return commit, data
 
-    def refresh(self, state, device=None, renew=False):
+    def refresh(self, state, device=None, renew=False, *, latest=False):
         self.restore_profiles()
         deploying = device is not None
         if not deploying:
@@ -349,7 +357,7 @@ class Project:
 
         if deploying:
             installed = self.device_info(device)
-            commit, data = self.snapshot()
+            commit, data = self.snapshot(latest=latest)
         else:
             commit = state["commit"]
             data = (self.root / (commit + ".tar")).read_bytes()
@@ -561,8 +569,10 @@ def perform(app, args):
         if not state and args.command == "check":
             print(f"Waiting for first deployment: resign deploy {app.key}")
             return
-        app.refresh(state, app.device if args.command == "deploy" else None,
-                    args.command == "renew" or getattr(args, "renew", False))
+        if args.command == "deploy":
+            app.refresh(state, device=app.device, renew=args.renew, latest=args.latest)
+        else:
+            app.refresh(state, renew=args.command == "renew")
         error_file.unlink(missing_ok=True)
     except Exception as exc:
         if args.command != "status":
@@ -608,24 +618,28 @@ def main():
         commands.add_parser(name, help=f"{name.capitalize()} the shared LaunchAgent")
     for name in ("stamp", "capture", "deploy", "status", "check", "renew"):
         action = commands.add_parser(name)
-        if name in ("stamp", "capture", "deploy"):
+        if name in ("stamp", "capture"):
             action.add_argument("app")
             action.set_defaults(all=False)
         else:
             action.add_argument("app", nargs="?")
-            action.add_argument("--all", action="store_true")
+            action.add_argument("--all", action="store_true", help="Process every configured app in sequence")
         if name == "deploy":
-            action.add_argument("--renew", action="store_true")
+            action.description = "Build and install a Release version from committed local HEAD or origin/main."
+            action.add_argument("--latest", action="store_true",
+                                help="Fetch and deploy origin/main without changing the checked-out branch")
+            action.add_argument("--renew", action="store_true",
+                                help="Require fresh provisioning profiles during deployment")
         if name == "check":
             action.add_argument("--scheduled", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     os.umask(0o077)
-    if args.command in ("check", "renew", "status"):
+    if args.command in ("check", "renew", "status", "deploy"):
         if args.app and args.all:
             parser.error("Select either a project or --all.")
         if not args.app and not args.all:
-            if args.command == "renew":
-                parser.error("Specify a project or use --all to force renewal of every app.")
+            if args.command in ("renew", "deploy"):
+                parser.error(f"Specify a project or use --all to {args.command} every app.")
             args.all = True
     if args.command in ("stamp", "capture"):
         app = project(args.app, configuration())
